@@ -157,7 +157,7 @@ function updateDiv() {
     str =  str + `${unreachableIDs.length} are either hidden, deleted, or unlisted`;
     buttonDiv.append(copyUnreachableIdsButton);
   }
-  if(failedAdditions.length > 0 || failedRemovals.length > 0) { 
+  if(failedAdditions.length > 0 || failedRemovals.length > 0) { //TODO: Possibly add automatic rebuild of sortables list when collection is public, or find a way to use the session ID to get the collection details. Seems like https://steamcommunity.com/sharedfiles/ajaxgetmycollections would work
     if(failedAdditions.length > 0 && lastFailedAdditions == failedAdditions) str = str + '. If retry doesn\'t work, the collection page may have desynced. Save the failed IDs and refresh the page!'
     buttonDiv.append(retryButton); 
   }
@@ -363,113 +363,110 @@ function copyToClipboard(arr) {
 // ---------------------------------------------------------------------END OF FUNCTIONS---------------------------------------------------------------------
 
 (function () {
-  SubscribedItems = document.querySelector("#MySubscribedItems");
-  SortableItems = document.querySelector('#sortable_items');
-  controls = document.querySelector("#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection > div.collectionChoiceSectionControls");
-  controlBox = document.querySelector('#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection');
-  addAllButton = document.querySelector("#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection > div.collectionChoiceSectionControls > div.btnv6_blue_blue_innerfade.btn_small_thin");
-  replaceButton = addAllButton.cloneNode(true);
-  addButton = addAllButton.cloneNode(true);
-  removeButton = addAllButton.cloneNode(true);
-  sessionID = g_sessionID;
-  
-  collectionID = regex.exec(window.location.href)[0];
-  console.log('collectionID: '+collectionID);
+  try {
+    SubscribedItems = document.querySelector("#MySubscribedItems");
+    SortableItems = document.querySelector('#sortable_items');
+    controls = document.querySelector("#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection > div.collectionChoiceSectionControls");
+    controlBox = document.querySelector('#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection');
+    addAllButton = document.querySelector("#mainContents > div.manageCollectionItemsBody > div.collectionAddItemsSection > div.collectionChoiceSectionControls > div.btnv6_blue_blue_innerfade.btn_small_thin");
+    replaceButton = addAllButton.cloneNode(true);
+    addButton = addAllButton.cloneNode(true);
+    removeButton = addAllButton.cloneNode(true);
+    sessionID = g_sessionID;
+    
+    collectionID = regex.exec(window.location.href)[0];
+    console.log('collectionID: '+collectionID);
 
-  newDiv = document.createElement('div');
-  newDiv.style['margin-top'] = '15px';
+    newDiv = document.createElement('div');
+    newDiv.style['margin-top'] = '15px';
 
-  retryButton = addAllButton.cloneNode(true);
-  copyFAddIdsButton = addAllButton.cloneNode(true);
-  copyFRemIdsButton = addAllButton.cloneNode(true);
-  copyRemIdsButton = addAllButton.cloneNode(true);
-  copyUnreachableIdsButton = addAllButton.cloneNode(true);
+    retryButton = addAllButton.cloneNode(true);
+    copyFAddIdsButton = addAllButton.cloneNode(true);
+    copyFRemIdsButton = addAllButton.cloneNode(true);
+    copyRemIdsButton = addAllButton.cloneNode(true);
+    copyUnreachableIdsButton = addAllButton.cloneNode(true);
 
-  // BUTTON MODIFICATION
+    // BUTTON MODIFICATION
 
-  replaceButton.removeAttribute('onclick');
-  replaceButton.textContent = 'List Replace';
-  replaceButton.style['pointer-events'] = "none";
-  replaceButton.style['background'] = "gray";
-  replaceButton.style['padding-left'] = "3px";
-  replaceButton.style['padding-right'] = "3px";
+    replaceButton.removeAttribute('onclick');
+    replaceButton.textContent = 'List Replace';
+    replaceButton.style['pointer-events'] = "none";
+    replaceButton.style['background'] = "gray";
+    replaceButton.style['padding-left'] = "3px";
+    replaceButton.style['padding-right'] = "3px";
 
-  addButton.removeAttribute('onclick');
-  addButton.textContent = 'List Add';
-  addButton.style['pointer-events'] = "none";
-  addButton.style['background'] = "gray";
-  addButton.style['padding-left'] = "3px";
-  addButton.style['padding-right'] = "3px";
+    addButton.removeAttribute('onclick');
+    addButton.textContent = 'List Add';
+    addButton.style['pointer-events'] = "none";
+    addButton.style['background'] = "gray";
+    addButton.style['padding-left'] = "3px";
+    addButton.style['padding-right'] = "3px";
 
-  removeButton.removeAttribute('onclick');
-  removeButton.textContent = 'List Remove';
-  removeButton.style['pointer-events'] = "none";
-  removeButton.style['background'] = "gray";
-  removeButton.style['padding-left'] = "3px";
-  removeButton.style['padding-right'] = "3px";
+    removeButton.removeAttribute('onclick');
+    removeButton.textContent = 'List Remove';
+    removeButton.style['pointer-events'] = "none";
+    removeButton.style['background'] = "gray";
+    removeButton.style['padding-left'] = "3px";
+    removeButton.style['padding-right'] = "3px";
 
-  retryButton.removeAttribute('onclick');
-  copyFAddIdsButton.removeAttribute('onclick');
-  copyFRemIdsButton.removeAttribute('onclick');
-  copyRemIdsButton.removeAttribute('onclick');
-  copyUnreachableIdsButton.removeAttribute('onclick');
-  retryButton.textContent = 'Retry';
-  copyFAddIdsButton.textContent = 'Copy IDs (Failed Additions)';
-  copyFRemIdsButton.textContent = 'Copy IDs (Failed Removals)';
-  copyRemIdsButton.textContent = 'Copy IDs (Removed)';
-  copyUnreachableIdsButton.textContent = 'Copy IDs (Unreachable)'
-  retryButton.style['padding-left'] = '3px';
-  copyFAddIdsButton.style['padding-left'] = '3px';
-  copyFRemIdsButton.style['padding-left'] = '3px';
-  copyRemIdsButton.style['padding-left'] = '3px';
-  copyUnreachableIdsButton.style['padding-left'] = '3px';
-  retryButton.style['padding-right'] = '3px';
-  copyFAddIdsButton.style['padding-right'] = '3px';
-  copyFRemIdsButton.style['padding-right'] = '3px';
-  copyRemIdsButton.style['padding-right'] = '3px';
-  copyUnreachableIdsButton.style['padding-right'] = '3px';
+    retryButton.removeAttribute('onclick');
+    copyFAddIdsButton.removeAttribute('onclick');
+    copyFRemIdsButton.removeAttribute('onclick');
+    copyRemIdsButton.removeAttribute('onclick');
+    copyUnreachableIdsButton.removeAttribute('onclick');
+    retryButton.textContent = 'Retry';
+    copyFAddIdsButton.textContent = 'Copy IDs (Failed Additions)';
+    copyFRemIdsButton.textContent = 'Copy IDs (Failed Removals)';
+    copyRemIdsButton.textContent = 'Copy IDs (Removed)';
+    copyUnreachableIdsButton.textContent = 'Copy IDs (Unreachable)'
+    retryButton.style['padding-left'] = '3px';
+    copyFAddIdsButton.style['padding-left'] = '3px';
+    copyFRemIdsButton.style['padding-left'] = '3px';
+    copyRemIdsButton.style['padding-left'] = '3px';
+    copyUnreachableIdsButton.style['padding-left'] = '3px';
+    retryButton.style['padding-right'] = '3px';
+    copyFAddIdsButton.style['padding-right'] = '3px';
+    copyFRemIdsButton.style['padding-right'] = '3px';
+    copyRemIdsButton.style['padding-right'] = '3px';
+    copyUnreachableIdsButton.style['padding-right'] = '3px';
 
-  // BUTTON FUNCTIONS
+    // BUTTON FUNCTIONS
 
-  replaceButton.addEventListener("click", replaceButtonFunc);
-  addButton.addEventListener("click", addButtonFunc);
-  removeButton.addEventListener("click", removeButtonFunc);
-  retryButton.addEventListener("click", retry);
-  copyFAddIdsButton.onclick = function(){ copyToClipboard(failedAdditions); };
-  copyFRemIdsButton.onclick = function(){ copyToClipboard(failedRemovals); };
-  copyRemIdsButton.onclick = function(){ copyToClipboard(removedIDs); };
-  copyUnreachableIdsButton.onclick = function(){ copyToClipboard(unreachableIDs); }
+    replaceButton.addEventListener("click", replaceButtonFunc);
+    addButton.addEventListener("click", addButtonFunc);
+    removeButton.addEventListener("click", removeButtonFunc);
+    retryButton.addEventListener("click", retry);
+    copyFAddIdsButton.onclick = function(){ copyToClipboard(failedAdditions); };
+    copyFRemIdsButton.onclick = function(){ copyToClipboard(failedRemovals); };
+    copyRemIdsButton.onclick = function(){ copyToClipboard(removedIDs); };
+    copyUnreachableIdsButton.onclick = function(){ copyToClipboard(unreachableIDs); }
 
-  controls.append(replaceButton);
-  controls.append(addButton);
-  controls.append(removeButton);
-  controlBox.append(newDiv);
+    controls.append(replaceButton);
+    controls.append(addButton);
+    controls.append(removeButton);
+    controlBox.append(newDiv);
 
-  window.retry = retry; //So it can be called in console.
-  window.updateDiv = updateDiv; //So it can be called in console.
-  window.validateIDs = validateIDs; //For debug purposes.
+    window.retry = retry; //So it can be called in console.
+    window.updateDiv = updateDiv; //So it can be called in console.
+    window.validateIDs = validateIDs; //For debug purposes.
 
-  function onTimeout() { //Collect the list of added mods and enable the buttons when ready.
-    var i = 0
-    for(const element of SortableItems.childNodes) {
-      try {
+    function onTimeout() { //Collect the list of added mods and enable the buttons when ready.
+      var i = 0
+      for(const element of SortableItems.childNodes) {
         if(element.dataset !== undefined) {
           sortableIDs.push(element.dataset.publishedfileid);
         }
-
-        replaceButton.style['pointer-events'] = "auto";
-        replaceButton.style['background'] = "";
-        addButton.style['pointer-events'] = "auto";
-        addButton.style['background'] = "";
-        removeButton.style['pointer-events'] = "auto";
-        removeButton.style['background'] = "";
-      } catch (error) {
-        console.log(error);
-      }
-    };
-    //console.log("Sortable: "+sortableIDs.join(", "));
+      };
+      replaceButton.style['pointer-events'] = "auto";
+      replaceButton.style['background'] = "";
+      addButton.style['pointer-events'] = "auto";
+      addButton.style['background'] = "";
+      removeButton.style['pointer-events'] = "auto";
+      removeButton.style['background'] = "";
+      //console.log("Sortable: "+sortableIDs.join(", "));
+    }
+    setTimeout(onTimeout, 500);
+  } catch (error) {
+    console.log(error);
   }
-
-  setTimeout(onTimeout, 500);
-
 })();

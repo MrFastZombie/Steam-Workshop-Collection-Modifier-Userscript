@@ -2,7 +2,7 @@
 // @name        Steam Workshop Collection Modifier
 // @namespace   Violentmonkey Scripts
 // @icon        https://www.google.com/s2/favicons?sz=64&domain=steampowered.com
-// @version     1.2.0
+// @version     1.3.0
 //
 // @match       https://steamcommunity.com/sharedfiles/managecollection/?id=*
 // @grant       none
@@ -28,6 +28,7 @@ var copyFAddIdsButton;
 var copyFRemIdsButton;
 var copyRemIdsButton;
 var copyUnreachableIdsButton;
+var copyAddedIDsButton;
 
 var sessionID;
 var controlBox;
@@ -157,7 +158,12 @@ function updateDiv() {
   
   newDiv.innerHTML = '';
   var str = '';
+  if(addedItems.length > 0) {
+    str = str + `${addedItems.length} added`;
+    buttonDiv.append(copyAddedIDsButton);
+  }
   if(failedAdditions.length > 0) {
+    if (str.length > 0) str = str + ', ';
     str = str + `${failedAdditions.length} failed to add`;
     buttonDiv.append(copyFAddIdsButton);
   }
@@ -176,7 +182,7 @@ function updateDiv() {
     str =  str + `${unreachableIDs.length} are either hidden, deleted, or unlisted`;
     buttonDiv.append(copyUnreachableIdsButton);
   }
-  if(failedAdditions.length > 0 || failedRemovals.length > 0) { //TODO: Possibly add automatic rebuild of sortables list when collection is public, or find a way to use the session ID to get the collection details. Seems like https://steamcommunity.com/sharedfiles/ajaxgetmycollections would work
+  if(failedAdditions.length > 0 || failedRemovals.length > 0) {
     if(failedAdditions.length > 0 && lastFailedAdditions == failedAdditions) str = str + '. If retry doesn\'t work, the collection page may have desynced. Save the failed IDs and refresh the page!'
     buttonDiv.append(retryButton); 
   }
@@ -226,6 +232,7 @@ function removeByID(id) { //Remove a mod by its ID.
 					break;
 				default:
           console.log("Steam API Error while removing " + id + ": " + json['success']);
+          if (failedRemovals.includes(id) == false && unreachableIDs.includes(id) == false) failedAdditions.push(id);
 					//alert( "Failure code: " + json['success'] );
 					break;
 			}
@@ -496,7 +503,7 @@ async function replaceButtonFunc() {
   //var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
   //input = inputText.replaceAll(" ", "").replaceAll(";",",").split(",");
   input = await getList('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '')
-  removedIDs = [];
+  //removedIDs = [];
 
   for(const id of sortableIDs) { //Remove excluded IDs.
     if(input.includes(id) == false) {
@@ -534,6 +541,7 @@ function copyToClipboard(arr) {
   if(arr == failedAdditions) toastNotif('Failed Addition IDs copied to clipboard.');
   if(arr == failedRemovals) toastNotif('Failed Removal IDs copied to clipboard.');
   if(arr == unreachableIDs) toastNotif('Unreachable Removal IDs copied to clipboard.');
+  if (arr == addedItems) toastNotif('Added IDs copied to clipboard.');
   navigator.clipboard.writeText(arr.join(', '));
 }
 //#endregion
@@ -562,6 +570,7 @@ function copyToClipboard(arr) {
     copyFRemIdsButton = addAllButton.cloneNode(true);
     copyRemIdsButton = addAllButton.cloneNode(true);
     copyUnreachableIdsButton = addAllButton.cloneNode(true);
+    copyAddedIDsButton = addAllButton.cloneNode(true);
 
     // BUTTON MODIFICATION
 
@@ -591,21 +600,25 @@ function copyToClipboard(arr) {
     copyFRemIdsButton.removeAttribute('onclick');
     copyRemIdsButton.removeAttribute('onclick');
     copyUnreachableIdsButton.removeAttribute('onclick');
+    copyAddedIDsButton.removeAttribute('onclick');
     retryButton.textContent = 'Retry';
     copyFAddIdsButton.textContent = 'Copy IDs (Failed Additions)';
     copyFRemIdsButton.textContent = 'Copy IDs (Failed Removals)';
     copyRemIdsButton.textContent = 'Copy IDs (Removed)';
     copyUnreachableIdsButton.textContent = 'Copy IDs (Unreachable)'
+    copyAddedIDsButton.textContent = 'Copy IDs (Added)'
     retryButton.style['padding-left'] = '3px';
     copyFAddIdsButton.style['padding-left'] = '3px';
     copyFRemIdsButton.style['padding-left'] = '3px';
     copyRemIdsButton.style['padding-left'] = '3px';
+    copyAddedIDsButton.style['padding-left'] = '3px';
     copyUnreachableIdsButton.style['padding-left'] = '3px';
     retryButton.style['padding-right'] = '3px';
     copyFAddIdsButton.style['padding-right'] = '3px';
     copyFRemIdsButton.style['padding-right'] = '3px';
     copyRemIdsButton.style['padding-right'] = '3px';
     copyUnreachableIdsButton.style['padding-right'] = '3px';
+    copyAddedIDsButton.style['padding-right'] = '3px';
 
     // BUTTON FUNCTIONS
 
@@ -617,6 +630,7 @@ function copyToClipboard(arr) {
     copyFRemIdsButton.onclick = function(){ copyToClipboard(failedRemovals); };
     copyRemIdsButton.onclick = function(){ copyToClipboard(removedIDs); };
     copyUnreachableIdsButton.onclick = function(){ copyToClipboard(unreachableIDs); }
+    copyAddedIDsButton.onclick = function () { copyToClipboard(addedItems); }
 
     controls.append(replaceButton);
     controls.append(addButton);

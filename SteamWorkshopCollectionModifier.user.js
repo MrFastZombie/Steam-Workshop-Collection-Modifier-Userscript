@@ -2,7 +2,7 @@
 // @name        Steam Workshop Collection Modifier
 // @namespace   Violentmonkey Scripts
 // @icon        https://www.google.com/s2/favicons?sz=64&domain=steampowered.com
-// @version     1.1.0
+// @version     1.2.0
 //
 // @match       https://steamcommunity.com/sharedfiles/managecollection/?id=*
 // @grant       none
@@ -11,6 +11,10 @@
 // @description Adds buttons to the Workshop Collection edit page to add/remove/replace items in bulk.
 // @require     https://cdn.jsdelivr.net/npm/sweetalert2@11
 // ==/UserScript==
+
+//TODO: Add a warnring when collection would go over 1000 items.
+
+var syncDebug = false;
 
 var SubscribedItems;
 var SortableItems;
@@ -38,6 +42,7 @@ var failedRemovals = [];
 var removedIDs = [];
 var unreachableIDs = [];
 var lastFailedAdditions = [];
+var addedItems = [];
 
 // ------------------------------------------------------------------------FUNCTIONS------------------------------------------------------------------------
 //#region Functions
@@ -55,14 +60,21 @@ function removeFromArray(arr, value) { //Helper function: Remove an ID from an a
 function validateIDs(input) {
   var inputArr = input.replaceAll(" ", "").replaceAll(";",",").split(",");
   var count = 0
+  var listCount = 0;
   for(const id of inputArr) {
     if(sortableIDs.includes(id)) {
       count++;
     } else {
       console.log(id+' is not in the list!');
     }
+
+    if (document.querySelector("#sharedfile_" + id) != null) {
+      listCount++;
+    } else {
+      console.log(id+' is missing a list entry.');
+    }
   }
-  console.log(`Input list had ${inputArr.length} items. ${count} of those items were found.`);
+  console.log(`Input list had ${inputArr.length} items. ${count} of those items were found and ${listCount} had a list entry.`);
 }
 
 async function getString(title, text, defaultText) {
@@ -82,6 +94,12 @@ async function getString(title, text, defaultText) {
   }
 }
 
+async function getList(title, text, defaultText) {
+  var listString = await getString(title, text, defaultText);
+  var array = listString.replaceAll(" ", "").replaceAll(";", ",").split(",");
+  return Array.from(new Set(array)); //yep
+}
+
 async function toastNotif(title) {
   if(typeof(Swal) != 'undefined') {
     Swal.fire({
@@ -89,7 +107,7 @@ async function toastNotif(title) {
       toast: true,
       position: 'top-end',
       background: '#16202d',
-      color: '#52c0f4',
+      color: '#88c3df',
       timerProgressBar: true,
       showConfirmButton: false,
       timer: 5000
@@ -124,6 +142,7 @@ function retry() {
     addByID(id);
     isUnreachable(id);
   }
+  checkForDesync(failedAdditions);
   for(const id of failedRemovals) {
     removeByID(id);
   }
@@ -162,7 +181,7 @@ function updateDiv() {
     buttonDiv.append(retryButton); 
   }
 
-  str = str + '.';
+  if(str.length > 0) str = str + '.';
   newDiv.textContent = str;
   newDiv.append(buttonDiv);
 }
@@ -176,7 +195,6 @@ function removeByID(id) { //Remove a mod by its ID.
 	var options = {
 		method: 'post',
 		postBody: `id=${collectionID}&sessionid=` + sessionID + '&childid=' + id + '&ajax=true',
-    async: false,
 		onSuccess: function(transport)
 		{
 			var json = transport.responseText.evalJSON();
@@ -199,6 +217,7 @@ function removeByID(id) { //Remove a mod by its ID.
 
           if(isAdded(id)) {
             sortableIDs = removeFromArray(sortableIDs, id);
+            if(addedItems.includes(id)) addedItems = removeFromArray(addedItems, id);
             //console.log("New sortableIDs: " + sortableIDs.join(','));
           }
 
@@ -219,14 +238,27 @@ function removeByID(id) { //Remove a mod by its ID.
 }
 
 function addByID(id) {
+  if(sortableIDs.includes(id)) {
+    console.log(`Skipping ${id} as it already exists!`)
+    if (document.querySelector("#sharedfile_" + id) == null) console.log(`However, ${id} is missing its list entry!`);
+    return;
+  }
+
   var options = {
     method: 'post',
 		postBody: `id=${collectionID}&sessionid=` + sessionID + '&childid=' + id + '&ajax=true',
-    async: false,
     onSuccess: function(transport) {
       var json = transport.responseText.evalJSON();
       switch ( json['success'] ) {
         case 1: 
+          if(syncDebug) {
+            if (Math.floor(Math.random() * 100) < 10 || failedAdditions.includes(id)) {
+              console.log(id+' was selected as a random false failed addition!')
+              if (failedAdditions.includes(id) == false) failedAdditions.push(id);
+              updateDiv();
+              return;
+            }
+          }
           var elContainer = $J( json['fileType'] == 2 ? '#sortable_child_collections' : '#sortable_items' );
           elContainer.append( json['html'] );
 
@@ -249,27 +281,32 @@ function addByID(id) {
             }
           }
           if(isAdded(id) == false) sortableIDs.push(id);
+          if(addedItems.includes(id) == false) addedItems.push(id);
           if(failedAdditions.includes(id)) failedAdditions = removeFromArray(failedAdditions, id);
-          removedIDs = removeFromArray(removedIDs, id);
+          if(removedIDs.includes(id)) removedIDs = removeFromArray(removedIDs, id);
           updateDiv();
           break;
         default:
-          if(failedAdditions.includes(id) == false && unreachableIDs.includes(id) == false) failedAdditions.push(id);
+          if(failedAdditions.includes(id) == false && unreachableIDs.includes(id) == false && sortableIDs.includes(id) == false) failedAdditions.push(id);
           updateDiv();
           console.log('Couldn\'t add '+id+' due to error code '+json['success']);
           break;
       }
     }
   };
-  new Ajax.Request(
-    'https://steamcommunity.com/sharedfiles/addchild',
-    options
-  );
+  try {
+    new Ajax.Request(
+      'https://steamcommunity.com/sharedfiles/addchild',
+      options
+    );
+  } catch (error) {
+    console.log(error)
+  }
   
   //TODO: Try switching back to this version and see if it's somehow more reliable. Also, turn async back on.
   /*$J.post('https://steamcommunity.com/sharedfiles/addchild', {id: collectionID, childid: id, sessionid: sessionID})
     .done(function( result ) {
-      if(result.success = 1 ) { //borrowing a bunch of code from VALVe here.
+      i f(result.success = 1 ) { //borrowing a bunch of code from VALVe here.
         var elContainer = $J( result.fileType == 2 ? '#sortable_child_collections' : '#sortable_items' );
         elContainer.append( result.html );
 
@@ -303,10 +340,148 @@ function addByID(id) {
   });*/
 }
 
+function escapeString(string) {
+  return string.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/(\[[^\[\]]*\])/g, '').replace(/(?:\r\n|\r|\n)/g, ' ');
+}
+
+async function addSortables(items) {
+  var formDataInput = new FormData();
+  var itemcount = 0
+  var itemInfoData = {}
+
+  formDataInput.append('format', 'json');
+
+  for(item of items) {
+    if (document.querySelector("#sharedfile_"+item.publishedfileid) == null) { //Ensure there are no duplicates.
+      itemInfoData[item.publishedfileid] = { 'id': item.publishedfileid, 'fileType': item.file_type, 'sortOrder': item.sortorder }
+      formDataInput.append(`publishedfileids[${itemcount}]`, item.publishedfileid);
+      itemcount++;
+    }
+  }
+
+  formDataInput.append('itemcount', itemcount);
+
+  if(itemcount == 0) return;
+
+  $J.ajax({ //Using the page's JQuery here.
+    type: 'POST',
+    url: 'https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/',
+    data: formDataInput,
+    processData: false,
+    contentType: false,
+    success: function(transport) {
+      if(transport.response.result == 1) {
+        for (item of transport.response.publishedfiledetails) {
+          var itemInfo = itemInfoData[item.publishedfileid];
+          var id = itemInfo['id'];
+          var fileType = itemInfo['fileType'];
+          var sortOrder = itemInfo['sortOrder'];
+          var sortContainer = $J(fileType == 2 ? '#sortable_child_collections' : '#sortable_items');
+          var foundSpot = false;
+
+          if(item.result == 1) {
+            //"description":"${escapeString(item.description).substring(0, 256) + '...'}"
+            const html = `<div class="managedCollectionItem" id="sharedfile_${id}" data-publishedfileid="${id}" data-timecreated="${item.time_created}" data-timeupdated="${item.time_updated}">
+                            <input type="hidden" class="sortorder_input" name="children[${id}][sort_order]" value="${sortOrder}">
+                                <div class="workshopItem">
+                                <div class="workshopItemPreviewHolder  ">
+                                  <a target="_blank" href="https://steamcommunity.com/sharedfiles/filedetails/?id=${id}">
+                                    <img class="workshopItemPreviewImage" src="${item.preview_url}">
+                                  </a>
+                                </div>
+                              </div>
+                              <div class="collectionItemDetails">
+                                <div class="workshopItemTitle"><a target="_blank" href="https://steamcommunity.com/sharedfiles/filedetails/?id=${id}"><span class="actual_title">${item.title}</span></a></div>
+                                <div class="workshopItemAuthor">
+                                          Created by				<span class="workshopItemAuthorName">${escapeString(item.creator)}</span>
+                                </div>
+                              </div>
+                                    <script>
+                                  SharedFileBindMouseHover( "sharedfile_${id}", true, {"id":${id},"title":"${escapeString(item.title)}","description":"Placeholder! Refresh the page if you wanna read me!","user_subscribed":false,"user_favorited":false,"played":false,"appid":${item.creator_app_id}} );
+                                </script>
+                                    <div class="managedCollectionItemControls">
+                              <a href="javascript:RemoveChildFromCollection( ${id} );" class="general_btn delete">&nbsp;</a>
+                              <div style="clear:right"></div>
+                            </div>
+                            <div style="clear:both"></div>
+                          </div>`
+            sortContainer.children().each(function () {
+              var index = $J(this)._prototypeUID;
+              var sortVal = Number($J(this).children()[0].attributes.value.value); //Going off the sort value stored rather than the element index as it does not always seem to start at 1.
+              var newSortVal = Number(sortOrder);
+
+              if(newSortVal == sortVal - 1) {
+                //sortContainer.insertBefore(html, $J(this));
+                sortContainer[0].insertBefore($J.parseHTML(html)[0], $J(this)[0])
+                foundSpot = true;
+              }
+            });
+            
+            if(foundSpot == false) sortContainer.append(html);
+
+            if (isAdded(id) == false) sortableIDs.push(id);
+            if (addedItems.includes(id) == false) addedItems.push(id);
+            if (failedAdditions.includes(id)) failedAdditions = removeFromArray(failedAdditions, id);
+            if (removedIDs.includes(id)) removedIDs = removeFromArray(removedIDs, id);
+            
+            if(fileType == 2) { //Collection
+              Sortable.create('sortable_child_collections', { tag: 'div', overlap: 'horizontal', constraint: false, onUpdate: OnChildCollectionsReorder });
+            } else { //Standard item
+              Sortable.create('sortable_items', { tag: 'div', overlap: 'horizontal', constraint: false, onUpdate: OnChildItemsReorder });
+            }
+
+            var listItems = ["choice_MyItems_" + id, "choice_MyFavoriteItems_" + id, "choice_MySubscribedItems_" + id]; //Updating status of items in selector
+            for (var i = 0; i < listItems.length; ++i) {
+              var listElem = $(listItems[i]);
+              if (listElem) {
+                listElem.addClassName("inCollection");
+              }
+            }
+          } else {
+            console.log(`Skipping item ${id} in addSortables as it did not return a valid result! (${item.result})`);
+          }
+        }
+        updateDiv();
+      } else {
+        console.log('Couldn\'t get file details in addSortables!');
+        updateDiv();
+      }
+    }
+  });
+}
+
+async function checkForDesync(arr) {
+  var modifiedArr = arr;
+  for(item of modifiedArr) {
+    if (document.querySelector("#sharedfile_" + item) != null) {
+      console.log(`${item} was removed from the check array as its item exists on the page!`)
+      modifiedArr = removeFromArray(modifiedArr, item);
+
+      if (isAdded(id) == false) sortableIDs.push(item);
+      if (addedItems.includes(id) == false) addedItems.push(item);
+      if (failedAdditions.includes(item)) failedAdditions = removeFromArray(failedAdditions, item);
+      if (removedIDs.includes(item)) removedIDs = removeFromArray(removedIDs, item);
+    }
+  }
+
+  if(modifiedArr.length == 0) return;
+
+  $J.post('https://steamcommunity.com/sharedfiles/ajaxgetmycollections')
+    .done(function( result ) {
+      if(result.success = 1) {
+        const collection = result.all_collections.items[collectionID].children;
+        const inCollection = collection.filter((item) => arr.includes(item.publishedfileid));
+        addSortables(inCollection);
+      } else {
+        console.log('Couldn\'t get collections!');
+      }
+    });
+}
+
 async function addButtonFunc() {
-  var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
-  //var inputText = window.prompt("Input comma seperated list of Workshop IDs.", "");
-  input = inputText.replaceAll(" ", "").replaceAll(";",",").split(",");
+  //var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
+  //input = inputText.replaceAll(" ", "").replaceAll(";",",").split(",");
+  input = await getList('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '')
 
   for(const id of input) {
     if(id != '') {
@@ -318,8 +493,9 @@ async function addButtonFunc() {
 }
 
 async function replaceButtonFunc() {
-  var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
-  input = inputText.replaceAll(" ", "").replaceAll(";",",").split(",");
+  //var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
+  //input = inputText.replaceAll(" ", "").replaceAll(";",",").split(",");
+  input = await getList('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '')
   removedIDs = [];
 
   for(const id of sortableIDs) { //Remove excluded IDs.
@@ -340,8 +516,9 @@ async function replaceButtonFunc() {
 }
 
 async function removeButtonFunc() {
-  var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
-  input = inputText.replaceAll(" ", "").split(";",",").split(",");
+  //var inputText = await getString('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '');
+  //input = inputText.replaceAll(" ", "").split(";",",").split(",");
+  input = await getList('Workshop IDs', 'Input comma or semi-colon seperated list of Workshop IDs.', '')
 
   for(const id of input) {
     if(id != '') {
@@ -449,6 +626,7 @@ function copyToClipboard(arr) {
     window.retry = retry; //So it can be called in console.
     window.updateDiv = updateDiv; //So it can be called in console.
     window.validateIDs = validateIDs; //For debug purposes.
+    window.checkForDesync = checkForDesync;
 
     function onTimeout() { //Collect the list of added mods and enable the buttons when ready.
       var i = 0
